@@ -5,7 +5,6 @@
 ## Features
 
 - **Material You Design & Google TV Remote Support**
-  - Dynamic Material 3 theming on Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) with expressive tonal fallbacks for Android 7–11 and TVs.
   - Full D-pad directional navigation with unmistakable high-contrast focus rings, elevation, and scale feedback so you always see what's selected on TV.
   - Simple home screen opening directly to **Receive** and **Send** buttons (plus quick access to **Files, Media & APKs** and **Settings & Updates**).
 - **Simple Receive Flow (with 1-Minute Confirmation)**
