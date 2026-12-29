@@ -76,12 +76,14 @@ class TransferClient {
             direction = TransferDirection.SENDING,
             peerName = peerName,
             displayName = offer.displayName,
-            currentFileName = "Waiting for $peerName to accept...",
+            currentFileName = "Waiting for $peerName to confirm (1 min)...",
             filesCompleted = 0,
             totalFiles = fileItems.size,
             bytesTransferred = 0L,
             totalBytes = offer.totalBytes,
-            bytesPerSecond = 0L
+            bytesPerSecond = 0L,
+            awaitingConfirmation = true,
+            confirmationStartedAtMs = System.currentTimeMillis()
         )
         onProgress(initialState)
 
@@ -95,7 +97,7 @@ class TransferClient {
                 activeSocket = socket
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(peerIp, peerPort), 10_000)
-                socket.soTimeout = 65_000
+                socket.soTimeout = 70_000
 
                 val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), TransferProtocol.BUFFER_SIZE))
                 val input = DataInputStream(BufferedInputStream(socket.getInputStream(), TransferProtocol.BUFFER_SIZE))
@@ -116,8 +118,17 @@ class TransferClient {
                 val decision = TransferProtocol.readPacket(input)
                 if (decision.type != PacketType.TRANSFER_DECISION || !decision.accepted) {
                     val reason = decision.message.ifBlank { "Transfer was declined by $peerName" }
-                    return@withContext initialState.copy(errorMessage = reason)
+                    return@withContext initialState.copy(
+                        awaitingConfirmation = false,
+                        errorMessage = reason
+                    )
                 }
+
+                val activeState = initialState.copy(
+                    awaitingConfirmation = false,
+                    currentFileName = fileItems.firstOrNull()?.file?.name ?: offer.displayName
+                )
+                onProgress(activeState)
 
                 val transferStart = System.currentTimeMillis()
                 val buffer = ByteArray(TransferProtocol.BUFFER_SIZE)
@@ -155,7 +166,7 @@ class TransferClient {
                                     lastEmitTime = now
                                     val elapsedSec = ((now - transferStart).coerceAtLeast(1L)) / 1000.0
                                     onProgress(
-                                        initialState.copy(
+                                        activeState.copy(
                                             currentFileName = sourceFile.name,
                                             filesCompleted = filesCompleted,
                                             bytesTransferred = bytesSentTotal,
@@ -171,7 +182,7 @@ class TransferClient {
                     val now = System.currentTimeMillis()
                     val elapsedSec = ((now - transferStart).coerceAtLeast(1L)) / 1000.0
                     onProgress(
-                        initialState.copy(
+                        activeState.copy(
                             currentFileName = sourceFile.name,
                             filesCompleted = filesCompleted,
                             bytesTransferred = bytesSentTotal,
@@ -182,7 +193,7 @@ class TransferClient {
 
                 val completion = TransferProtocol.readPacket(input)
                 if (completion.type != PacketType.TRANSFER_COMPLETE) {
-                    return@withContext initialState.copy(
+                    return@withContext activeState.copy(
                         filesCompleted = filesCompleted,
                         bytesTransferred = bytesSentTotal,
                         errorMessage = completion.message.ifBlank { "Transfer did not complete cleanly" }
@@ -190,7 +201,7 @@ class TransferClient {
                 }
 
                 val totalElapsedSec = ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
-                initialState.copy(
+                activeState.copy(
                     currentFileName = fileItems.lastOrNull()?.file?.name ?: offer.displayName,
                     filesCompleted = filesCompleted,
                     bytesTransferred = bytesSentTotal,
@@ -201,6 +212,7 @@ class TransferClient {
         } catch (e: Exception) {
             val cancelled = cancelRequested.get() || e is InterruptedException
             initialState.copy(
+                awaitingConfirmation = false,
                 filesCompleted = filesCompleted,
                 bytesTransferred = bytesSentTotal,
                 isCancelled = cancelled,

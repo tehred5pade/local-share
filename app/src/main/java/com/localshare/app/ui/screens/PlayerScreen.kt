@@ -8,7 +8,6 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,7 +82,6 @@ import com.localshare.app.data.MediaPlaybackRequest
 import com.localshare.app.ui.components.FocusableButton
 import com.localshare.app.ui.components.FocusableCard
 import com.localshare.app.ui.components.FocusableOutlinedButton
-import com.localshare.app.ui.theme.LocalShareColors
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
@@ -100,7 +98,6 @@ fun PlayerScreen(
 
     BackHandler(onBack = onClose)
 
-    // Keep screen awake during media playback
     DisposableEffect(Unit) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
@@ -248,7 +245,13 @@ private fun VideoPlayerOverlay(
     onClose: () -> Unit
 ) {
     var showControls by remember { mutableStateOf(true) }
-    val focusRequester = remember { FocusRequester() }
+    val playPauseFocus = remember { FocusRequester() }
+
+    LaunchedEffect(showControls) {
+        if (showControls && isTv) {
+            runCatching { playPauseFocus.requestFocus() }
+        }
+    }
 
     LaunchedEffect(showControls, isPlaying) {
         if (showControls && isPlaying && !isTv) {
@@ -261,7 +264,6 @@ private fun VideoPlayerOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
@@ -306,7 +308,6 @@ private fun VideoPlayerOverlay(
         )
 
         if (showControls) {
-            // Top bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -316,7 +317,7 @@ private fun VideoPlayerOverlay(
                             listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
                         )
                     )
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -327,6 +328,7 @@ private fun VideoPlayerOverlay(
                     FocusableOutlinedButton(
                         text = "Back",
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        tint = Color.White,
                         onClick = onClose
                     )
                     Spacer(Modifier.width(12.dp))
@@ -342,6 +344,7 @@ private fun VideoPlayerOverlay(
                     FocusableOutlinedButton(
                         text = "${speed}x",
                         icon = Icons.Default.Speed,
+                        tint = Color.White,
                         onClick = onCycleSpeed
                     )
                     val modeName = when (resizeMode) {
@@ -352,12 +355,12 @@ private fun VideoPlayerOverlay(
                     FocusableOutlinedButton(
                         text = modeName,
                         icon = Icons.Default.AspectRatio,
+                        tint = Color.White,
                         onClick = onCycleResize
                     )
                 }
             }
 
-            // Bottom transport controls
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -367,7 +370,7 @@ private fun VideoPlayerOverlay(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                         )
                     )
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val safeDuration = durationMs.coerceAtLeast(1L)
@@ -382,8 +385,8 @@ private fun VideoPlayerOverlay(
                         onSeekTo((frac * safeDuration).toLong())
                     },
                     colors = SliderDefaults.colors(
-                        thumbColor = LocalShareColors.TealAccent,
-                        activeTrackColor = LocalShareColors.TealAccent,
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
                         inactiveTrackColor = Color.White.copy(alpha = 0.3f)
                     )
                 )
@@ -402,33 +405,18 @@ private fun VideoPlayerOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (hasMultiple) {
-                        FocusableOutlinedButton(
-                            text = "Prev",
-                            icon = Icons.Default.SkipPrevious,
-                            onClick = onPrev
-                        )
+                        FocusableOutlinedButton(text = "Prev", icon = Icons.Default.SkipPrevious, tint = Color.White, onClick = onPrev)
                     }
-                    FocusableOutlinedButton(
-                        text = "-10s",
-                        icon = Icons.Default.Replay10,
-                        onClick = { onSeekDelta(-10_000L) }
-                    )
+                    FocusableOutlinedButton(text = "-10s", icon = Icons.Default.Replay10, tint = Color.White, onClick = { onSeekDelta(-10_000L) })
                     FocusableButton(
                         text = if (isPlaying) "Pause" else "Play",
                         icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        onClick = onTogglePlay
+                        onClick = onTogglePlay,
+                        modifier = Modifier.focusRequester(playPauseFocus)
                     )
-                    FocusableOutlinedButton(
-                        text = "+10s",
-                        icon = Icons.Default.Forward10,
-                        onClick = { onSeekDelta(10_000L) }
-                    )
+                    FocusableOutlinedButton(text = "+10s", icon = Icons.Default.Forward10, tint = Color.White, onClick = { onSeekDelta(10_000L) })
                     if (hasMultiple) {
-                        FocusableOutlinedButton(
-                            text = "Next",
-                            icon = Icons.Default.SkipNext,
-                            onClick = onNext
-                        )
+                        FocusableOutlinedButton(text = "Next", icon = Icons.Default.SkipNext, tint = Color.White, onClick = onNext)
                     }
                 }
             }
@@ -456,15 +444,18 @@ private fun AudioPlayerOverlay(
     onToggleRepeat: () -> Unit,
     onClose: () -> Unit
 ) {
-    val metadata = remember(currentFile.absolutePath) {
-        readAudioMetadata(currentFile)
+    val metadata = remember(currentFile.absolutePath) { readAudioMetadata(currentFile) }
+    val playPauseFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        if (isTv) runCatching { playPauseFocus.requestFocus() }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(LocalShareColors.Background)
-            .padding(if (isTv) 28.dp else 16.dp),
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(if (isTv) 36.dp else 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
@@ -477,10 +468,7 @@ private fun AudioPlayerOverlay(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 onClick = onClose
             )
-            Text(
-                text = "Audio Player",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Text(text = "Audio Player", style = MaterialTheme.typography.titleLarge)
             val repeatLabel = when (repeatMode) {
                 Player.REPEAT_MODE_ONE -> "Repeat 1"
                 Player.REPEAT_MODE_ALL -> "Repeat All"
@@ -489,97 +477,92 @@ private fun AudioPlayerOverlay(
             FocusableOutlinedButton(
                 text = repeatLabel,
                 icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                tint = if (repeatMode != Player.REPEAT_MODE_OFF) LocalShareColors.Purple else LocalShareColors.TextSecondary,
+                tint = if (repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onToggleRepeat
             )
         }
 
-        // Now Playing Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(LocalShareColors.Surface)
-                .border(1.dp, LocalShareColors.Purple.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(LocalShareColors.Purple.copy(alpha = 0.4f), LocalShareColors.TealAccent.copy(alpha = 0.3f))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = LocalShareColors.TextPrimary,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
-
-            Text(
-                text = metadata.first,
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = metadata.second,
-                style = MaterialTheme.typography.bodyLarge,
-                color = LocalShareColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            val safeDuration = durationMs.coerceAtLeast(1L)
-            Slider(
-                value = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f),
-                onValueChange = { frac -> onSeekTo((frac * safeDuration).toLong()) },
-                colors = SliderDefaults.colors(
-                    thumbColor = LocalShareColors.Purple,
-                    activeTrackColor = LocalShareColors.Purple,
-                    inactiveTrackColor = LocalShareColors.SurfaceElevated
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(formatDuration(positionMs), style = MaterialTheme.typography.labelLarge)
-                Text(formatDuration(durationMs), style = MaterialTheme.typography.labelLarge, color = LocalShareColors.TextSecondary)
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (files.size > 1) {
-                    FocusableOutlinedButton(text = "Prev", icon = Icons.Default.SkipPrevious, onClick = onPrev)
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(44.dp)
+                    )
                 }
-                FocusableOutlinedButton(text = "-10s", icon = Icons.Default.Replay10, onClick = { onSeekDelta(-10_000L) })
-                FocusableButton(
-                    text = if (isPlaying) "Pause" else "Play",
-                    icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    containerColor = LocalShareColors.Purple,
-                    contentColor = Color(0xFF1E1038),
-                    onClick = onTogglePlay
+
+                Text(
+                    text = metadata.first,
+                    style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                FocusableOutlinedButton(text = "+10s", icon = Icons.Default.Forward10, onClick = { onSeekDelta(10_000L) })
-                if (files.size > 1) {
-                    FocusableOutlinedButton(text = "Next", icon = Icons.Default.SkipNext, onClick = onNext)
+                Text(
+                    text = metadata.second,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                val safeDuration = durationMs.coerceAtLeast(1L)
+                Slider(
+                    value = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f),
+                    onValueChange = { frac -> onSeekTo((frac * safeDuration).toLong()) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatDuration(positionMs), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        formatDuration(durationMs),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (files.size > 1) {
+                        FocusableOutlinedButton(text = "Prev", icon = Icons.Default.SkipPrevious, onClick = onPrev)
+                    }
+                    FocusableOutlinedButton(text = "-10s", icon = Icons.Default.Replay10, onClick = { onSeekDelta(-10_000L) })
+                    FocusableButton(
+                        text = if (isPlaying) "Pause" else "Play",
+                        icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        onClick = onTogglePlay,
+                        modifier = Modifier.focusRequester(playPauseFocus)
+                    )
+                    FocusableOutlinedButton(text = "+10s", icon = Icons.Default.Forward10, onClick = { onSeekDelta(10_000L) })
+                    if (files.size > 1) {
+                        FocusableOutlinedButton(text = "Next", icon = Icons.Default.SkipNext, onClick = onNext)
+                    }
                 }
             }
         }
 
-        // Folder Queue
         if (files.size > 1) {
             Text(
                 text = "Folder Playlist (${files.size} tracks)",
@@ -596,19 +579,19 @@ private fun AudioPlayerOverlay(
                     val active = index == currentIndex
                     FocusableCard(
                         onClick = { onSelectTrack(index) },
-                        containerColor = if (active) LocalShareColors.Purple.copy(alpha = 0.2f) else LocalShareColors.Surface,
-                        borderColor = if (active) LocalShareColors.Purple else LocalShareColors.SurfaceBorder
+                        selected = active,
+                        cornerRadius = 18.dp
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = if (active) Icons.Default.PlayArrow else Icons.Default.MusicNote,
                                 contentDescription = null,
-                                tint = if (active) LocalShareColors.Purple else LocalShareColors.TextSecondary,
+                                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.width(10.dp))
@@ -616,6 +599,7 @@ private fun AudioPlayerOverlay(
                                 text = track.nameWithoutExtension,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

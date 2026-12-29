@@ -94,6 +94,8 @@ data class ActiveTransferState(
     val bytesTransferred: Long,
     val totalBytes: Long,
     val bytesPerSecond: Long,
+    val awaitingConfirmation: Boolean = false,
+    val confirmationStartedAtMs: Long = 0L,
     val isComplete: Boolean = false,
     val isCancelled: Boolean = false,
     val errorMessage: String? = null,
@@ -118,6 +120,8 @@ data class IncomingTransferPrompt(
     val fileCount: Int,
     val totalBytes: Long,
     val containsApk: Boolean,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val timeoutMs: Long = 60_000L,
     val onRespond: (Boolean) -> Unit
 )
 

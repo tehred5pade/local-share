@@ -6,22 +6,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,24 +22,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.localshare.app.data.ApkInfo
-import com.localshare.app.data.DeviceMode
-import com.localshare.app.data.DeviceType
 import com.localshare.app.data.IncomingTransferPrompt
-import com.localshare.app.data.PeerDevice
-import com.localshare.app.data.StagedOffer
 import com.localshare.app.data.UpdateInfo
 import com.localshare.app.network.NetworkUtils
-import com.localshare.app.ui.theme.LocalShareColors
+import kotlinx.coroutines.delay
 import java.io.File
 
 @Composable
@@ -55,142 +47,85 @@ fun IncomingTransferDialog(
     onAccept: () -> Unit,
     onDecline: () -> Unit
 ) {
+    val acceptFocus = remember { FocusRequester() }
+    val totalSeconds = (prompt.timeoutMs / 1000L).toInt().coerceAtLeast(1)
+    var remainingSeconds by remember(prompt.transferId) { mutableIntStateOf(totalSeconds) }
+
+    LaunchedEffect(prompt.transferId) {
+        runCatching { acceptFocus.requestFocus() }
+        while (remainingSeconds > 0) {
+            val elapsed = System.currentTimeMillis() - prompt.createdAtMs
+            val left = ((prompt.timeoutMs - elapsed) / 1000L).toInt().coerceIn(0, totalSeconds)
+            remainingSeconds = left
+            if (left <= 0) break
+            delay(250L)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDecline,
-        containerColor = LocalShareColors.SurfaceElevated,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = "Incoming ${if (prompt.isFolder) "Folder" else "File"} Transfer",
-                style = MaterialTheme.typography.titleLarge
+                text = "Confirm Incoming ${if (prompt.isFolder) "Folder" else "File"}",
+                style = MaterialTheme.typography.headlineMedium
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "${prompt.senderName} (${prompt.senderIp}) wants to send:",
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
                     text = prompt.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LocalShareColors.TealAccent
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = "${prompt.fileCount} file(s) • ${NetworkUtils.formatBytes(prompt.totalBytes)}",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (prompt.containsApk) {
-                    StatusBadge("Includes APK Installer", LocalShareColors.Emerald)
+                    StatusBadge(
+                        label = "Includes APK Installer",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                )
+                Text(
+                    text = "Confirm within ${remainingSeconds}s",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         },
         confirmButton = {
             FocusableButton(
-                text = "Accept",
+                text = "Confirm Receive",
                 icon = Icons.Default.Check,
-                containerColor = LocalShareColors.Emerald,
-                onClick = onAccept
+                onClick = onAccept,
+                modifier = Modifier.focusRequester(acceptFocus)
             )
         },
         dismissButton = {
             FocusableOutlinedButton(
                 text = "Decline",
                 icon = Icons.Default.Close,
-                tint = LocalShareColors.Coral,
+                tint = MaterialTheme.colorScheme.error,
                 onClick = onDecline
-            )
-        }
-    )
-}
-
-@Composable
-fun SelectTargetDeviceDialog(
-    offer: StagedOffer,
-    peers: List<PeerDevice>,
-    onSelectPeer: (PeerDevice) -> Unit,
-    onStageInstead: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LocalShareColors.SurfaceElevated,
-        title = {
-            Text("Send ${offer.displayName}", style = MaterialTheme.typography.titleLarge)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "${offer.fileCount} file(s) • ${NetworkUtils.formatBytes(offer.totalBytes)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (peers.isEmpty()) {
-                    Text(
-                        text = "No other Local Share apps detected on Wi-Fi right now. You can stage this transfer as 'Waiting to Send' so your other device can pull it as soon as you open the app.",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(peers, key = { it.id }) { peer ->
-                            val badge = when (peer.mode) {
-                                DeviceMode.WAITING_TO_RECEIVE -> "Waiting to Receive" to LocalShareColors.Emerald
-                                DeviceMode.WAITING_TO_SEND -> "Waiting to Send" to LocalShareColors.Amber
-                                DeviceMode.TRANSFERRING -> "Busy" to LocalShareColors.SkyAccent
-                                DeviceMode.IDLE -> "Online" to LocalShareColors.TealAccent
-                            }
-                            FocusableCard(
-                                onClick = { onSelectPeer(peer) },
-                                containerColor = LocalShareColors.Surface
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (peer.deviceType == DeviceType.TV) Icons.Default.Tv else Icons.Default.Smartphone,
-                                            contentDescription = null,
-                                            tint = badge.second,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column {
-                                            Text(peer.name, style = MaterialTheme.typography.titleMedium)
-                                            Text(peer.ipAddress, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                    }
-                                    StatusBadge(badge.first, badge.second)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            FocusableButton(
-                text = "Wait to Send",
-                icon = Icons.Default.WifiTethering,
-                containerColor = LocalShareColors.Amber,
-                contentColor = Color(0xFF3B1902),
-                onClick = onStageInstead
-            )
-        },
-        dismissButton = {
-            FocusableOutlinedButton(
-                text = "Cancel",
-                icon = Icons.Default.Close,
-                onClick = onDismiss
             )
         }
     )
@@ -204,19 +139,22 @@ fun ManualIpDialog(
     var ipText by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = LocalShareColors.SurfaceElevated,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Connect by IP Address", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "If your Wi-Fi router blocks automatic discovery, enter the IP shown on your Google TV or phone:",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = "If your Wi-Fi router blocks automatic discovery, enter the IP shown on the other device:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = ipText,
                     onValueChange = { ipText = it },
                     placeholder = { Text("e.g. 192.168.1.42") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -245,15 +183,21 @@ fun ApkInspectorDialog(
     onSend: (File) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val installFocus = remember { FocusRequester() }
+    LaunchedEffect(apkInfo.file.absolutePath) {
+        runCatching { installFocus.requestFocus() }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = LocalShareColors.SurfaceElevated,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.Android,
                     contentDescription = null,
-                    tint = LocalShareColors.Emerald,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(Modifier.width(10.dp))
@@ -263,25 +207,36 @@ fun ApkInspectorDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("File: ${apkInfo.file.name}", style = MaterialTheme.typography.bodyLarge)
-                Text("Package: ${apkInfo.packageName}", style = MaterialTheme.typography.bodyMedium)
-                Text("Version: ${apkInfo.versionName}", style = MaterialTheme.typography.bodyMedium)
-                Text("Size: ${NetworkUtils.formatBytes(apkInfo.sizeBytes)}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Package: ${apkInfo.packageName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Version: ${apkInfo.versionName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Size: ${NetworkUtils.formatBytes(apkInfo.sizeBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
             FocusableButton(
                 text = "Install App",
                 icon = Icons.Default.Android,
-                containerColor = LocalShareColors.Emerald,
-                onClick = { onInstall(apkInfo.file) }
+                onClick = { onInstall(apkInfo.file) },
+                modifier = Modifier.focusRequester(installFocus)
             )
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FocusableOutlinedButton(
                     text = "Send",
-                    icon = Icons.Default.Send,
-                    tint = LocalShareColors.TealAccent,
+                    icon = Icons.AutoMirrored.Filled.Send,
                     onClick = {
                         onDismiss()
                         onSend(apkInfo.file)
@@ -305,9 +260,15 @@ fun GitHubUpdateDialog(
     onDownloadAndInstall: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val downloadFocus = remember { FocusRequester() }
+    LaunchedEffect(update.tagName) {
+        runCatching { downloadFocus.requestFocus() }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        containerColor = LocalShareColors.SurfaceElevated,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text("Local Share v${update.versionName} Available", style = MaterialTheme.typography.titleLarge)
         },
@@ -316,7 +277,7 @@ fun GitHubUpdateDialog(
                 Text(
                     text = "Asset: ${update.apkAssetName} (${NetworkUtils.formatBytes(update.apkSizeBytes)})",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = LocalShareColors.SkyAccent
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = update.releaseNotes.take(600),
@@ -328,15 +289,15 @@ fun GitHubUpdateDialog(
                         progress = { downloadFraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
+                            .height(10.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = LocalShareColors.SkyAccent,
-                        trackColor = LocalShareColors.Background
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     )
                     Text(
                         text = "Downloading: $downloadDetail",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LocalShareColors.SkyAccent
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -345,9 +306,9 @@ fun GitHubUpdateDialog(
             FocusableButton(
                 text = if (isDownloading) "Downloading..." else "Download & Install",
                 icon = Icons.Default.CloudDownload,
-                containerColor = LocalShareColors.SkyAccent,
                 enabled = !isDownloading,
-                onClick = onDownloadAndInstall
+                onClick = onDownloadAndInstall,
+                modifier = Modifier.focusRequester(downloadFocus)
             )
         },
         dismissButton = {

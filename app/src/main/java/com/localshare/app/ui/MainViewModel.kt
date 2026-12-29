@@ -49,33 +49,35 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class AppTab(val label: String) {
-    RADAR("Share"),
-    FILES("Files"),
-    SETTINGS("Settings")
+enum class AppScreen {
+    HOME,
+    RECEIVE_WAITING,
+    SEND_PICKER,
+    SEND_WAITING,
+    FILES_BROWSE,
+    SETTINGS
 }
 
 data class MainUiState(
-    val selectedTab: AppTab = AppTab.RADAR,
+    val screen: AppScreen = AppScreen.HOME,
     val isTv: Boolean = false,
     val deviceName: String = "",
     val deviceType: DeviceType = DeviceType.PHONE,
     val localIp: String? = null,
     val deviceMode: DeviceMode = DeviceMode.IDLE,
-    val autoAcceptInReceiveMode: Boolean = true,
+    val autoAcceptInReceiveMode: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val peers: List<PeerDevice> = emptyList(),
     val stagedOffer: StagedOffer? = null,
     val activeTransfer: ActiveTransferState? = null,
     val recentTransfers: List<CompletedTransferRecord> = emptyList(),
     val incomingPrompt: IncomingTransferPrompt? = null,
-    val pendingTargetSelectionOffer: StagedOffer? = null,
     val showManualIpDialog: Boolean = false,
     // File browser
     val hasAllFilesAccess: Boolean = false,
     val hasMediaAccess: Boolean = false,
     val canInstallApks: Boolean = false,
-    val activeQuickFolder: QuickFolder = QuickFolder.RECEIVED,
+    val activeQuickFolder: QuickFolder = QuickFolder.INTERNAL,
     val currentDirectory: File? = null,
     val isCategoryScanMode: Boolean = false,
     val files: List<FileItem> = emptyList(),
@@ -94,7 +96,13 @@ data class MainUiState(
     val isDownloadingUpdate: Boolean = false,
     val updateDownloadFraction: Float = 0f,
     val updateDownloadDetail: String = ""
-)
+) {
+    val readyReceivers: List<PeerDevice>
+        get() = peers.filter { it.mode == DeviceMode.WAITING_TO_RECEIVE }
+
+    val readySenders: List<PeerDevice>
+        get() = peers.filter { it.mode == DeviceMode.WAITING_TO_SEND }
+}
 
 sealed class UiEvent {
     data class ShowMessage(val text: String) : UiEvent()
@@ -114,6 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         MainUiState(
+            screen = AppScreen.HOME,
             isTv = isTv,
             deviceName = prefs.getDeviceName(),
             deviceType = deviceType,
@@ -123,7 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hasAllFilesAccess = StoragePermissions.hasAllFilesAccess(context),
             hasMediaAccess = StoragePermissions.hasMediaAccess(context),
             canInstallApks = StoragePermissions.canInstallPackages(context),
-            currentDirectory = fileRepo.getReceivedDir()
+            currentDirectory = fileRepo.getExternalRootDir()
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -139,6 +148,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stagedOfferProvider = { _uiState.value.stagedOffer },
         onIncomingPrompt = { prompt ->
             _uiState.update { it.copy(incomingPrompt = prompt) }
+        },
+        onIncomingPromptTimeout = { timedOutId ->
+            _uiState.update { state ->
+                if (state.incomingPrompt?.transferId == timedOutId) {
+                    state.copy(incomingPrompt = null)
+                } else {
+                    state
+                }
+            }
+            _events.tryEmit(UiEvent.ShowMessage("Incoming transfer timed out after 1 minute"))
         },
         onTransferProgress = { progress ->
             handleTransferProgress(progress)
@@ -179,8 +198,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        loadQuickFolder(QuickFolder.RECEIVED)
-
         if (prefs.getAutoCheckUpdates()) {
             checkForUpdates(silentIfUpToDate = true)
         }
@@ -195,12 +212,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildCurrentBeacon(): PresenceBeacon {
         val state = _uiState.value
-        val effectiveMode = when {
-            state.activeTransfer != null && !state.activeTransfer.isComplete &&
-                !state.activeTransfer.isCancelled && state.activeTransfer.errorMessage == null ->
-                DeviceMode.TRANSFERRING
-            else -> state.deviceMode
-        }
+        val transfer = state.activeTransfer
+        val isActivelyTransferring = transfer != null && !transfer.isComplete &&
+            !transfer.isCancelled && transfer.errorMessage == null && !transfer.awaitingConfirmation
+        val effectiveMode = if (isActivelyTransferring) DeviceMode.TRANSFERRING else state.deviceMode
         val staged = state.stagedOffer
         return PresenceBeacon(
             id = deviceId,
@@ -220,10 +235,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
-        if (tab == AppTab.FILES) {
-            refreshCurrentFiles()
+    // --- Top-level Navigation ---
+
+    fun goHome() {
+        val isTransferActive = _uiState.value.activeTransfer?.let {
+            !it.isComplete && !it.isCancelled && it.errorMessage == null
+        } == true
+        if (isTransferActive) {
+            cancelActiveTransfer()
+        }
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.HOME,
+                deviceMode = DeviceMode.IDLE,
+                stagedOffer = null,
+                activeTransfer = null,
+                selectedPaths = emptySet()
+            )
+        }
+        discoveryManager.sendImmediateBeacon()
+    }
+
+    fun openReceiveWindow() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.RECEIVE_WAITING,
+                deviceMode = DeviceMode.WAITING_TO_RECEIVE,
+                stagedOffer = null,
+                activeTransfer = null
+            )
+        }
+        discoveryManager.sendImmediateBeacon()
+    }
+
+    fun openSendFileBrowser() {
+        val startCategory = if (StoragePermissions.hasAllFilesAccess(context)) {
+            QuickFolder.INTERNAL
+        } else {
+            QuickFolder.DOWNLOADS
+        }
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.SEND_PICKER,
+                deviceMode = DeviceMode.IDLE,
+                stagedOffer = null,
+                activeTransfer = null,
+                selectedPaths = emptySet()
+            )
+        }
+        discoveryManager.sendImmediateBeacon()
+        loadQuickFolder(startCategory)
+    }
+
+    fun openFilesLibrary(initialFolder: QuickFolder = QuickFolder.RECEIVED) {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.FILES_BROWSE,
+                deviceMode = DeviceMode.IDLE,
+                selectedPaths = emptySet()
+            )
+        }
+        discoveryManager.sendImmediateBeacon()
+        loadQuickFolder(initialFolder)
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(screen = AppScreen.SETTINGS) }
+    }
+
+    fun navigateBackFromCurrentScreen(): Boolean {
+        val state = _uiState.value
+        if (state.activeMedia != null) {
+            closeMediaPlayer()
+            return true
+        }
+        return when (state.screen) {
+            AppScreen.HOME -> false
+            AppScreen.SEND_WAITING -> {
+                val transferRunning = state.activeTransfer?.let {
+                    !it.isComplete && !it.isCancelled && it.errorMessage == null
+                } == true
+                if (transferRunning) {
+                    cancelActiveTransfer()
+                }
+                _uiState.update {
+                    it.copy(
+                        screen = AppScreen.SEND_PICKER,
+                        deviceMode = DeviceMode.IDLE,
+                        stagedOffer = null,
+                        activeTransfer = null
+                    )
+                }
+                discoveryManager.sendImmediateBeacon()
+                true
+            }
+            AppScreen.SEND_PICKER, AppScreen.FILES_BROWSE -> {
+                val current = state.currentDirectory
+                val root = fileRepo.getExternalRootDir()
+                if (!state.isCategoryScanMode && current != null && current.absolutePath != root.absolutePath) {
+                    val parent = current.parentFile
+                    if (parent != null && parent.canRead() && current.absolutePath.startsWith(root.absolutePath)) {
+                        openDirectory(parent)
+                        return true
+                    }
+                }
+                goHome()
+                true
+            }
+            AppScreen.RECEIVE_WAITING, AppScreen.SETTINGS -> {
+                goHome()
+                true
+            }
         }
     }
 
@@ -241,7 +363,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 localIp = NetworkUtils.getLocalIpv4Address()
             )
         }
-        refreshCurrentFiles()
+        if (_uiState.value.screen == AppScreen.SEND_PICKER || _uiState.value.screen == AppScreen.FILES_BROWSE) {
+            refreshCurrentFiles()
+        }
 
         if (canInstall && pendingApk != null) {
             _uiState.update { it.copy(pendingApkAfterPermission = null) }
@@ -249,34 +373,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Device Modes & Discovery ---
+    // --- Send & Receive Flows ---
 
-    fun toggleWaitingToReceive() {
-        _uiState.update { state ->
-            val nextMode = if (state.deviceMode == DeviceMode.WAITING_TO_RECEIVE) {
-                DeviceMode.IDLE
-            } else {
-                DeviceMode.WAITING_TO_RECEIVE
-            }
-            state.copy(
-                deviceMode = nextMode,
-                stagedOffer = if (nextMode == DeviceMode.WAITING_TO_RECEIVE) null else state.stagedOffer
-            )
+    fun proceedToSendSelectedFiles() {
+        val files = getSelectedFiles()
+        if (files.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowMessage("Select at least one file or folder first"))
+            return
         }
-        discoveryManager.sendImmediateBeacon()
+        proceedToSendFiles(files)
     }
 
-    fun clearStagedOffer() {
-        _uiState.update { state ->
-            state.copy(
-                stagedOffer = null,
-                deviceMode = if (state.deviceMode == DeviceMode.WAITING_TO_SEND) DeviceMode.IDLE else state.deviceMode
-            )
-        }
-        discoveryManager.sendImmediateBeacon()
-    }
-
-    fun stageFilesForSending(files: List<File>) {
+    fun proceedToSendFiles(files: List<File>) {
         if (files.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             val offer = runCatching { TransferProtocol.buildStagedOffer(files) }.getOrNull()
@@ -288,34 +396,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     stagedOffer = offer,
                     deviceMode = DeviceMode.WAITING_TO_SEND,
-                    selectedPaths = emptySet(),
-                    selectedTab = AppTab.RADAR
+                    activeTransfer = null,
+                    screen = AppScreen.SEND_WAITING
                 )
             }
             discoveryManager.sendImmediateBeacon()
-            _events.tryEmit(UiEvent.ShowMessage("Ready to send: ${offer.displayName}"))
         }
-    }
-
-    fun prepareSendFiles(files: List<File>) {
-        if (files.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val offer = runCatching { TransferProtocol.buildStagedOffer(files) }.getOrNull()
-            if (offer == null || offer.files.isEmpty()) {
-                _events.tryEmit(UiEvent.ShowMessage("No readable files found in selection"))
-                return@launch
-            }
-            _uiState.update {
-                it.copy(
-                    pendingTargetSelectionOffer = offer,
-                    selectedPaths = emptySet()
-                )
-            }
-        }
-    }
-
-    fun dismissTargetSelection() {
-        _uiState.update { it.copy(pendingTargetSelectionOffer = null) }
     }
 
     fun handleIncomingSharedUris(uris: List<Uri>) {
@@ -324,15 +410,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _events.tryEmit(UiEvent.ShowMessage("Preparing shared file(s)..."))
             val files = fileRepo.materializeUrisToCache(uris)
             if (files.isNotEmpty()) {
-                stageFilesForSending(files)
+                proceedToSendFiles(files)
             } else {
                 _events.tryEmit(UiEvent.ShowMessage("Could not read shared item(s)"))
             }
         }
     }
 
-    fun sendOfferToPeer(peer: PeerDevice, offer: StagedOffer) {
-        _uiState.update { it.copy(pendingTargetSelectionOffer = null, selectedTab = AppTab.RADAR) }
+    fun sendStagedOfferToPeer(peer: PeerDevice) {
+        val offer = _uiState.value.stagedOffer ?: return
         viewModelScope.launch {
             val finalState = transferClient.pushOffer(
                 peerIp = peer.ipAddress,
@@ -365,6 +451,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun respondToIncomingTransfer(accept: Boolean) {
         val prompt = _uiState.value.incomingPrompt ?: return
         _uiState.update { it.copy(incomingPrompt = null) }
+        if (accept) {
+            _uiState.update { it.copy(screen = AppScreen.RECEIVE_WAITING) }
+        }
         prompt.onRespond(accept)
     }
 
@@ -374,8 +463,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferForegroundService.stop(context)
     }
 
-    fun dismissTransferBanner() {
-        _uiState.update { it.copy(activeTransfer = null) }
+    fun resetForAnotherReceive() {
+        _uiState.update {
+            it.copy(
+                activeTransfer = null,
+                deviceMode = DeviceMode.WAITING_TO_RECEIVE,
+                screen = AppScreen.RECEIVE_WAITING
+            )
+        }
+        discoveryManager.sendImmediateBeacon()
     }
 
     private fun handleTransferProgress(progress: ActiveTransferState) {
@@ -389,8 +485,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TransferForegroundService.update(
             context = context,
             title = label,
-            detail = "${progress.currentFileName} (${NetworkUtils.formatSpeed(progress.bytesPerSecond)})",
-            progressPercent = pct
+            detail = if (progress.awaitingConfirmation) {
+                "Waiting for confirmation..."
+            } else {
+                "${progress.currentFileName} (${NetworkUtils.formatSpeed(progress.bytesPerSecond)})"
+            },
+            progressPercent = if (progress.awaitingConfirmation) -1 else pct
         )
     }
 
@@ -422,9 +522,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             finalState.isComplete -> {
                 val verb = if (finalState.direction == TransferDirection.RECEIVING) "Received" else "Sent"
                 _events.tryEmit(UiEvent.ShowMessage("$verb ${finalState.displayName}"))
-                if (finalState.direction == TransferDirection.RECEIVING) {
-                    refreshCurrentFiles()
-                }
             }
             finalState.isCancelled -> {
                 _events.tryEmit(UiEvent.ShowMessage("Transfer cancelled"))
@@ -467,7 +564,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 activeQuickFolder = category,
                 isCategoryScanMode = category in setOf(QuickFolder.VIDEOS, QuickFolder.AUDIO, QuickFolder.APKS),
                 isLoadingFiles = true,
-                selectedPaths = emptySet(),
                 searchQuery = ""
             )
         }
@@ -490,7 +586,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentDirectory = dir,
                 isCategoryScanMode = false,
                 isLoadingFiles = true,
-                selectedPaths = emptySet(),
                 searchQuery = ""
             )
         }
@@ -526,11 +621,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun toggleSelectPath(path: String) {
+    fun toggleSelectItem(item: FileItem) {
+        toggleSelectPath(item.path, item.name, item.isDirectory)
+    }
+
+    fun toggleSelectPath(path: String, label: String = File(path).name, isDir: Boolean = File(path).isDirectory) {
+        var added = false
         _uiState.update { state ->
             val next = state.selectedPaths.toMutableSet()
-            if (!next.add(path)) next.remove(path)
+            if (next.add(path)) {
+                added = true
+            } else {
+                next.remove(path)
+            }
             state.copy(selectedPaths = next)
+        }
+        if (isDir) {
+            _events.tryEmit(
+                UiEvent.ShowMessage(
+                    if (added) "Selected folder: $label" else "Deselected folder: $label"
+                )
+            )
         }
     }
 
@@ -541,18 +652,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun getSelectedFiles(): List<File> {
         val paths = _uiState.value.selectedPaths
         return paths.map { File(it) }.filter { it.exists() }
-    }
-
-    fun deleteFileItem(file: File) {
-        viewModelScope.launch {
-            val deleted = fileRepo.deleteItem(file)
-            if (deleted) {
-                _events.tryEmit(UiEvent.ShowMessage("Deleted ${file.name}"))
-                refreshCurrentFiles()
-            } else {
-                _events.tryEmit(UiEvent.ShowMessage("Could not delete ${file.name}"))
-            }
-        }
     }
 
     fun deleteSelectedFiles() {
@@ -571,7 +670,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Media Playback (Video & Audio) ---
 
-    fun openFileAction(item: FileItem) {
+    fun openFileInBrowseMode(item: FileItem) {
         when (item.kind) {
             FileKind.FOLDER -> openDirectory(item.file)
             FileKind.VIDEO -> playVideo(item.file)
@@ -584,7 +683,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     NetworkUtils.getMimeType(item.file)
                 )
                 if (!opened) {
-                    prepareSendFiles(listOf(item.file))
+                    proceedToSendFiles(listOf(item.file))
                 }
             }
         }

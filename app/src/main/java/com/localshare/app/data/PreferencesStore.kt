@@ -41,7 +41,7 @@ class PreferencesStore(context: Context) {
     }
 
     fun getAutoAcceptInReceiveMode(): Boolean {
-        return prefs.getBoolean(KEY_AUTO_ACCEPT_RECEIVE, true)
+        return prefs.getBoolean(KEY_AUTO_ACCEPT_RECEIVE, false)
     }
 
     fun setAutoAcceptInReceiveMode(enabled: Boolean) {

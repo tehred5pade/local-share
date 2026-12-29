@@ -1,6 +1,5 @@
 package com.localshare.app.ui.screens
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,20 +13,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,12 +41,12 @@ import com.localshare.app.ui.MainUiState
 import com.localshare.app.ui.components.FocusableButton
 import com.localshare.app.ui.components.FocusableOutlinedButton
 import com.localshare.app.ui.components.StatusBadge
-import com.localshare.app.ui.theme.LocalShareColors
 
 @Composable
 fun SettingsScreen(
     state: MainUiState,
     receivedPath: String,
+    onBack: () -> Unit,
     onSaveDeviceName: (String) -> Unit,
     onToggleAutoAccept: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
@@ -63,13 +60,21 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = if (state.isTv) 28.dp else 16.dp,
-            vertical = if (state.isTv) 20.dp else 14.dp
+            horizontal = if (state.isTv) 44.dp else 18.dp,
+            vertical = if (state.isTv) 24.dp else 14.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FocusableOutlinedButton(
+                    text = "Back",
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    onClick = onBack
+                )
+                Spacer(Modifier.width(14.dp))
+                Text("Settings & Updates", style = MaterialTheme.typography.headlineMedium)
+            }
         }
 
         // Device Identity & Network Info
@@ -80,14 +85,14 @@ fun SettingsScreen(
                     onValueChange = { nameInput = it },
                     label = { Text("Device Name on Wi-Fi") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = LocalShareColors.TealAccent,
-                        unfocusedBorderColor = LocalShareColors.SurfaceBorder
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -100,14 +105,16 @@ fun SettingsScreen(
                         )
                         Text(
                             text = "Discovery UDP ${NetworkUtils.DISCOVERY_PORT} • Transfer TCP ${NetworkUtils.TRANSFER_PORT}",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Received folder: $receivedPath",
-                            style = MaterialTheme.typography.bodyMedium
+                            text = "Saved to: $receivedPath",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     FocusableButton(
                         text = "Save Name",
                         icon = Icons.Default.Check,
@@ -117,9 +124,9 @@ fun SettingsScreen(
             }
         }
 
-        // Transfer Preferences
+        // Transfer Confirmation Preference
         item {
-            SettingsCard(title = "Transfer Behavior") {
+            SettingsCard(title = "Transfer Confirmation") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -127,22 +134,19 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Auto-Accept When Waiting to Receive",
+                            text = "Auto-Accept Without 1-Min Prompt",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Automatically accept incoming files and folders when Receive mode is active.",
-                            style = MaterialTheme.typography.bodyMedium
+                            text = "Off by default so the receiver always gets 1 minute to confirm before a transfer starts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(
                         checked = state.autoAcceptInReceiveMode,
-                        onCheckedChange = onToggleAutoAccept,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = LocalShareColors.Background,
-                            checkedTrackColor = LocalShareColors.TealAccent
-                        )
+                        onCheckedChange = onToggleAutoAccept
                     )
                 }
             }
@@ -159,18 +163,70 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("All Files Storage Access", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Required to browse folders, videos, audio, and APKs anywhere on your phone or Google TV.",
-                            style = MaterialTheme.typography.bodyMedium
+                            text = "Required to browse folders, videos, audio, and APKs across your phone or Google TV.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     if (state.hasAllFilesAccess) {
-                        StatusBadge("Granted", LocalShareColors.Emerald)
+                        StatusBadge("Granted")
                     } else {
                         FocusableButton(
                             text = "Grant",
                             icon = Icons.Default.Folder,
                             onClick = onRequestStoragePermission
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Install Received APKs & Updates", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Allows Local Share to install APKs sent from another device and apply GitHub auto-updates.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    if (state.canInstallApks) {
+                        StatusBadge("Allowed")
+                    } else {
+                        FocusableButton(
+                            text = "Allow",
+                            icon = Icons.Default.Android,
+                            onClick = onRequestInstallPermission
+                        )
+                    }
+                }
+            }
+        }
+
+        // GitHub Auto-Update Card
+        item {
+            SettingsCard(title = "GitHub Auto-Update") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Local Share v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (!state.updateStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = state.updateStatusMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -183,76 +239,17 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Install Received APKs & Updates", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "Allows Local Share to install APKs sent from another device and apply GitHub auto-updates.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    if (state.canInstallApks) {
-                        StatusBadge("Allowed", LocalShareColors.Emerald)
-                    } else {
-                        FocusableButton(
-                            text = "Allow",
-                            icon = Icons.Default.Android,
-                            containerColor = LocalShareColors.Emerald,
-                            onClick = onRequestInstallPermission
-                        )
-                    }
-                }
-            }
-        }
-
-        // GitHub Auto-Update Card
-        item {
-            SettingsCard(title = "GitHub Auto-Update") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Local Share v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Repository: github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LocalShareColors.SkyAccent
-                        )
-                        if (!state.updateStatusMessage.isNullOrBlank()) {
-                            Text(
-                                text = state.updateStatusMessage,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
                         Text("Check Automatically on Startup", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = "Checks GitHub Releases for newer APK versions whenever you open Local Share.",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(
                         checked = state.autoCheckUpdates,
-                        onCheckedChange = onToggleAutoCheckUpdates,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = LocalShareColors.Background,
-                            checkedTrackColor = LocalShareColors.SkyAccent
-                        )
+                        onCheckedChange = onToggleAutoCheckUpdates
                     )
                 }
 
@@ -262,16 +259,16 @@ fun SettingsScreen(
                         progress = { state.updateDownloadFraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
+                            .height(10.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = LocalShareColors.SkyAccent,
-                        trackColor = LocalShareColors.Background
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Downloading update: ${state.updateDownloadDetail}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LocalShareColors.SkyAccent
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -288,7 +285,6 @@ fun SettingsScreen(
                         FocusableButton(
                             text = "Install v${state.availableUpdate.versionName}",
                             icon = Icons.Default.CloudDownload,
-                            containerColor = LocalShareColors.SkyAccent,
                             enabled = !state.isDownloadingUpdate,
                             onClick = onDownloadUpdate
                         )
@@ -304,22 +300,20 @@ private fun SettingsCard(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = LocalShareColors.Surface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, LocalShareColors.SurfaceBorder, RoundedCornerShape(18.dp))
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                color = LocalShareColors.TealAccent
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(12.dp))
             content()

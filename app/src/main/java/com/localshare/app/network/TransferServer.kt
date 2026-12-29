@@ -34,6 +34,7 @@ class TransferServer(
     private val autoAcceptProvider: () -> Boolean,
     private val stagedOfferProvider: () -> StagedOffer?,
     private val onIncomingPrompt: (IncomingTransferPrompt) -> Unit,
+    private val onIncomingPromptTimeout: (String) -> Unit = {},
     private val onTransferProgress: (ActiveTransferState) -> Unit,
     private val onTransferFinished: (ActiveTransferState) -> Unit,
     private val onFileSaved: (File) -> Unit = {}
@@ -144,6 +145,7 @@ class TransferServer(
         val currentBeacon = beaconProvider()
 
         val shouldAutoAccept = currentBeacon.mode == DeviceMode.WAITING_TO_RECEIVE && autoAcceptProvider()
+        var timedOut = false
         val accepted = if (shouldAutoAccept) {
             true
         } else {
@@ -158,11 +160,19 @@ class TransferServer(
                     fileCount = fileEntries.size,
                     totalBytes = offer.totalBytes,
                     containsApk = containsApk,
+                    createdAtMs = System.currentTimeMillis(),
+                    timeoutMs = 60_000L,
                     onRespond = { decision.complete(it) }
                 )
             )
-            // Give the user up to 60 seconds to accept on TV/phone
-            withTimeoutOrNull(60_000L) { decision.await() } ?: false
+            val result = withTimeoutOrNull(60_000L) { decision.await() }
+            if (result == null) {
+                timedOut = true
+                onIncomingPromptTimeout(transferId)
+                false
+            } else {
+                result
+            }
         }
 
         TransferProtocol.writePacket(
@@ -171,7 +181,11 @@ class TransferServer(
                 type = PacketType.TRANSFER_DECISION,
                 transferId = transferId,
                 accepted = accepted,
-                message = if (accepted) "Accepted" else "Declined by receiver"
+                message = when {
+                    accepted -> "Accepted"
+                    timedOut -> "Confirmation timed out after 1 minute"
+                    else -> "Declined by receiver"
+                }
             )
         )
 
