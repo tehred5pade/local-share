@@ -18,10 +18,8 @@ class PreferencesStore(context: Context) {
     }
 
     fun getDeviceName(): String {
-        val existing = prefs.getString(KEY_DEVICE_NAME, null)
-        if (!existing.isNullOrBlank()) return existing
         val model = Build.MODEL?.trim().orEmpty().ifBlank { "Android Device" }
-        val defaultName = if (isTv) {
+        return if (isTv) {
             if (model.contains("TV", ignoreCase = true) || model.contains("Chromecast", ignoreCase = true)) {
                 model
             } else {
@@ -29,14 +27,6 @@ class PreferencesStore(context: Context) {
             }
         } else {
             model
-        }
-        return defaultName
-    }
-
-    fun setDeviceName(name: String) {
-        val cleaned = name.trim().take(40)
-        if (cleaned.isNotEmpty()) {
-            prefs.edit().putString(KEY_DEVICE_NAME, cleaned).apply()
         }
     }
 
@@ -58,7 +48,6 @@ class PreferencesStore(context: Context) {
 
     companion object {
         private const val KEY_DEVICE_ID = "device_id"
-        private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_AUTO_ACCEPT_RECEIVE = "auto_accept_receive"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
     }

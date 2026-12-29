@@ -73,7 +73,6 @@ import java.io.File
 @Composable
 fun ReceiveWaitingScreen(
     state: MainUiState,
-    onBack: () -> Unit,
     onPullFromPeer: (PeerDevice) -> Unit,
     onCancelTransfer: () -> Unit,
     onReceiveAnother: () -> Unit,
@@ -100,24 +99,16 @@ fun ReceiveWaitingScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header
+        // Header (Android/TV Back handles going back)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusableOutlinedButton(
-                    text = "Back",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    onClick = onBack
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Receive",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-            }
+            Text(
+                text = "Receive",
+                style = MaterialTheme.typography.headlineMedium
+            )
             if (state.localIp != null) {
                 StatusBadge(
                     label = state.localIp,

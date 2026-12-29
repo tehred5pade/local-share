@@ -305,7 +305,6 @@ private fun BigActionTile(
         onClick = onClick,
         containerColor = containerColor,
         focusedContainerColor = focusedContainerColor,
-        borderColor = contentColor.copy(alpha = 0.2f),
         focusedBorderColor = MaterialTheme.colorScheme.primary,
         cornerRadius = 30.dp,
         modifier = modifier

@@ -269,11 +269,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSendFileBrowser() {
-        val startCategory = if (StoragePermissions.hasAllFilesAccess(context)) {
-            QuickFolder.INTERNAL
-        } else {
-            QuickFolder.DOWNLOADS
-        }
         _uiState.update {
             it.copy(
                 screen = AppScreen.SEND_PICKER,
@@ -284,7 +279,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         discoveryManager.sendImmediateBeacon()
-        loadQuickFolder(startCategory)
+        loadQuickFolder(QuickFolder.INTERNAL)
     }
 
     fun openFilesLibrary(initialFolder: QuickFolder = QuickFolder.RECEIVED) {
@@ -756,15 +751,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Settings ---
-
-    fun updateDeviceName(newName: String) {
-        val cleaned = newName.trim().take(40)
-        if (cleaned.isEmpty()) return
-        prefs.setDeviceName(cleaned)
-        _uiState.update { it.copy(deviceName = cleaned) }
-        discoveryManager.sendImmediateBeacon()
-        _events.tryEmit(UiEvent.ShowMessage("Device renamed to $cleaned"))
-    }
 
     fun setAutoAcceptInReceiveMode(enabled: Boolean) {
         prefs.setAutoAcceptInReceiveMode(enabled)

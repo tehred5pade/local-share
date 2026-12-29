@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +19,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Android
@@ -37,15 +34,11 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,36 +62,22 @@ import com.localshare.app.ui.components.FocusableCard
 import com.localshare.app.ui.components.FocusableChip
 import com.localshare.app.ui.components.FocusableOutlinedButton
 import com.localshare.app.ui.components.StatusBadge
-import java.io.File
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(
     state: MainUiState,
     isSendPickerMode: Boolean,
-    onBack: () -> Unit,
     onSelectQuickFolder: (QuickFolder) -> Unit,
-    onNavigateUp: () -> Unit,
-    onRefresh: () -> Unit,
-    onSearchChange: (String) -> Unit,
     onOpenItem: (FileItem) -> Unit,
     onToggleSelect: (FileItem) -> Unit,
     onProceedSendSelected: () -> Unit,
-    onSendSingleOrFolder: (List<File>) -> Unit,
     onDeleteSelected: () -> Unit,
     onClearSelection: () -> Unit,
-    onRequestStoragePermission: () -> Unit,
-    onOpenSystemPicker: () -> Unit
+    onRequestStoragePermission: () -> Unit
 ) {
-    val filteredFiles = remember(state.files, state.searchQuery) {
-        val q = state.searchQuery.trim()
-        if (q.isEmpty()) state.files
-        else state.files.filter { it.name.contains(q, ignoreCase = true) }
-    }
-
     val firstItemFocus = remember { FocusRequester() }
-    LaunchedEffect(state.currentDirectory?.absolutePath, state.activeQuickFolder, filteredFiles.isNotEmpty()) {
-        if (state.isTv && filteredFiles.isNotEmpty()) {
+    LaunchedEffect(state.currentDirectory?.absolutePath, state.activeQuickFolder, state.files.isNotEmpty()) {
+        if (state.isTv && state.files.isNotEmpty()) {
             runCatching { firstItemFocus.requestFocus() }
         }
     }
@@ -108,57 +87,40 @@ fun FilesScreen(
             .fillMaxSize()
             .padding(
                 horizontal = if (state.isTv) 36.dp else 16.dp,
-                vertical = if (state.isTv) 20.dp else 12.dp
+                vertical = if (state.isTv) 20.dp else 14.dp
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                FocusableOutlinedButton(
-                    text = "Back",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    onClick = onBack
-                )
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = if (isSendPickerMode) "Select Files to Send" else "Files, Media & APKs",
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isSendPickerMode) {
-                            if (state.isTv) {
-                                "Press OK on a file to select • Hold OK on a folder to select it"
-                            } else {
-                                "Tap a file to select • Long-press a folder to select it"
-                            }
-                        } else {
-                            if (state.isTv) {
-                                "Press OK to play or install • Hold OK to select for sending"
-                            } else {
-                                "Tap to play video/audio or install APKs • Long-press to select"
-                            }
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        // Clean Header — no top buttons; Android/TV back gesture & back button handle going back
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = if (isSendPickerMode) "Storage" else "Files, Media & APKs",
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (isSendPickerMode) {
+                    if (state.isTv) {
+                        "Press OK on a file to select • Hold OK on a folder to select it"
+                    } else {
+                        "Tap a file to select • Long-press a folder to select it"
+                    }
+                } else {
+                    if (state.isTv) {
+                        "Press OK to play or install • Hold OK to select for sending"
+                    } else {
+                        "Tap to play video/audio or install APKs • Long-press to select"
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
-        // Storage Permission Banner when full storage access is not yet granted
+        // Storage Permission Banner when All Files Access is not yet granted
         if (!state.hasAllFilesAccess) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -194,61 +156,36 @@ fun FilesScreen(
             }
         }
 
-        // Quick Category Chips
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(QuickFolder.entries) { folder ->
-                val icon = when (folder) {
-                    QuickFolder.RECEIVED -> Icons.Default.Download
-                    QuickFolder.INTERNAL -> Icons.Default.Storage
-                    QuickFolder.DOWNLOADS -> Icons.Default.Folder
-                    QuickFolder.VIDEOS -> Icons.Default.VideoFile
-                    QuickFolder.AUDIO -> Icons.Default.AudioFile
-                    QuickFolder.APKS -> Icons.Default.Android
+        // Category chips ONLY in the general Media/APKs library (NOT when clicking Send)
+        if (!isSendPickerMode) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(QuickFolder.entries) { folder ->
+                    val icon = when (folder) {
+                        QuickFolder.RECEIVED -> Icons.Default.Download
+                        QuickFolder.INTERNAL -> Icons.Default.Storage
+                        QuickFolder.DOWNLOADS -> Icons.Default.Folder
+                        QuickFolder.VIDEOS -> Icons.Default.VideoFile
+                        QuickFolder.AUDIO -> Icons.Default.AudioFile
+                        QuickFolder.APKS -> Icons.Default.Android
+                    }
+                    FocusableChip(
+                        label = folder.label,
+                        icon = icon,
+                        selected = state.activeQuickFolder == folder &&
+                            (state.isCategoryScanMode || folder in setOf(QuickFolder.RECEIVED, QuickFolder.INTERNAL, QuickFolder.DOWNLOADS)),
+                        onClick = { onSelectQuickFolder(folder) }
+                    )
                 }
-                FocusableChip(
-                    label = folder.label,
-                    icon = icon,
-                    selected = state.activeQuickFolder == folder &&
-                        (state.isCategoryScanMode || folder in setOf(QuickFolder.RECEIVED, QuickFolder.INTERNAL, QuickFolder.DOWNLOADS)),
-                    onClick = { onSelectQuickFolder(folder) }
-                )
-            }
-        }
-
-        // Toolbar Row
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (!state.isCategoryScanMode) {
-                FocusableOutlinedButton(
-                    text = "Up Folder",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    onClick = onNavigateUp
-                )
-            }
-            FocusableOutlinedButton(
-                text = "Refresh",
-                icon = Icons.Default.Refresh,
-                onClick = onRefresh
-            )
-            if (!state.isTv) {
-                FocusableOutlinedButton(
-                    text = "System Picker",
-                    icon = Icons.AutoMirrored.Filled.InsertDriveFile,
-                    onClick = onOpenSystemPicker
-                )
             }
         }
 
         // Current Path Display
         Text(
             text = if (state.isCategoryScanMode) {
-                "Showing ${state.activeQuickFolder.label} (${filteredFiles.size})"
+                "Showing ${state.activeQuickFolder.label} (${state.files.size})"
             } else {
                 state.currentDirectory?.absolutePath ?: "/"
             },
@@ -257,30 +194,6 @@ fun FilesScreen(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-
-        // Touch Search Box (hidden on TV so D-pad stays clean)
-        if (!state.isTv) {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text("Filter files or folders...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        FocusableOutlinedButton(text = "Clear", onClick = { onSearchChange("") })
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(999.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
 
         // File & Folder List
         if (state.isLoadingFiles) {
@@ -292,7 +205,7 @@ fun FilesScreen(
             ) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-        } else if (filteredFiles.isEmpty()) {
+        } else if (state.files.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,7 +224,7 @@ fun FilesScreen(
                     )
                     Text(
                         text = if (!state.hasAllFilesAccess) {
-                            "No accessible files here yet — grant Storage Access above"
+                            "Grant Storage Access above to browse device files"
                         } else {
                             "This folder is empty"
                         },
@@ -328,7 +241,7 @@ fun FilesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                itemsIndexed(filteredFiles, key = { _, item -> item.path }) { index, item ->
+                itemsIndexed(state.files, key = { _, item -> item.path }) { index, item ->
                     val isSelected = item.path in state.selectedPaths
                     FileItemRow(
                         item = item,
@@ -383,7 +296,7 @@ fun FilesScreen(
                             text = if (selectedCount > 0) {
                                 "$selectedCount item(s) selected"
                             } else {
-                                "No files or folders selected yet"
+                                "Select files or folders"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = if (selectedCount > 0) {
@@ -392,17 +305,6 @@ fun FilesScreen(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
-                        if (selectedCount == 0) {
-                            Text(
-                                text = if (state.isTv) {
-                                    "Press OK on files, or hold OK on any folder"
-                                } else {
-                                    "Tap files, or long-press any folder to select"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
 
                     Spacer(Modifier.width(12.dp))
@@ -424,7 +326,7 @@ fun FilesScreen(
                             )
                         }
                         FocusableButton(
-                            text = if (selectedCount > 0) "Send to Device ($selectedCount)" else "Send to Device",
+                            text = if (selectedCount > 0) "Send ($selectedCount)" else "Send",
                             icon = Icons.AutoMirrored.Filled.Send,
                             enabled = selectedCount > 0,
                             onClick = onProceedSendSelected

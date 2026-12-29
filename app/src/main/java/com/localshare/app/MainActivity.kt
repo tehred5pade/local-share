@@ -48,13 +48,6 @@ class MainActivity : ComponentActivity() {
             viewModel.refreshPermissionsAndResume()
         }
 
-    private val systemFilePickerLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            if (uris.isNotEmpty()) {
-                viewModel.handleIncomingSharedUris(uris)
-            }
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -70,8 +63,7 @@ class MainActivity : ComponentActivity() {
                 LocalShareRoot(
                     viewModel = viewModel,
                     onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
-                    onRequestInstallPermission = { launchInstallUnknownAppsSettings() },
-                    onOpenSystemPicker = { systemFilePickerLauncher.launch(arrayOf("*/*")) }
+                    onRequestInstallPermission = { launchInstallUnknownAppsSettings() }
                 )
             }
         }
@@ -132,8 +124,7 @@ class MainActivity : ComponentActivity() {
 private fun LocalShareRoot(
     viewModel: MainViewModel,
     onRequestAllFilesAccess: () -> Unit,
-    onRequestInstallPermission: () -> Unit,
-    onOpenSystemPicker: () -> Unit
+    onRequestInstallPermission: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -148,12 +139,11 @@ private fun LocalShareRoot(
         }
     }
 
-    // TV remote Back & phone system Back navigation
+    // Android back gesture, system back button, and TV remote Back handle all navigation back
     BackHandler(enabled = state.screen != AppScreen.HOME || state.activeMedia != null) {
         viewModel.navigateBackFromCurrentScreen()
     }
 
-    // Full-screen Video or Audio Player overlay when media is playing
     if (state.activeMedia != null) {
         PlayerScreen(
             request = state.activeMedia!!,
@@ -184,7 +174,6 @@ private fun LocalShareRoot(
 
                 AppScreen.RECEIVE_WAITING -> ReceiveWaitingScreen(
                     state = state,
-                    onBack = { viewModel.goHome() },
                     onPullFromPeer = { peer -> viewModel.pullFromPeer(peer) },
                     onCancelTransfer = { viewModel.cancelActiveTransfer() },
                     onReceiveAnother = { viewModel.resetForAnotherReceive() },
@@ -198,19 +187,13 @@ private fun LocalShareRoot(
                 AppScreen.SEND_PICKER -> FilesScreen(
                     state = state,
                     isSendPickerMode = true,
-                    onBack = { viewModel.goHome() },
                     onSelectQuickFolder = { viewModel.loadQuickFolder(it) },
-                    onNavigateUp = { viewModel.navigateUpDirectory() },
-                    onRefresh = { viewModel.refreshCurrentFiles() },
-                    onSearchChange = { viewModel.updateSearchQuery(it) },
                     onOpenItem = { viewModel.openDirectory(it.file) },
                     onToggleSelect = { viewModel.toggleSelectItem(it) },
                     onProceedSendSelected = { viewModel.proceedToSendSelectedFiles() },
-                    onSendSingleOrFolder = { viewModel.proceedToSendFiles(it) },
                     onDeleteSelected = { viewModel.deleteSelectedFiles() },
                     onClearSelection = { viewModel.clearSelection() },
-                    onRequestStoragePermission = { viewModel.requestAllFilesPermission() },
-                    onOpenSystemPicker = onOpenSystemPicker
+                    onRequestStoragePermission = { viewModel.requestAllFilesPermission() }
                 )
 
                 AppScreen.SEND_WAITING -> SendWaitingScreen(
@@ -225,26 +208,18 @@ private fun LocalShareRoot(
                 AppScreen.FILES_BROWSE -> FilesScreen(
                     state = state,
                     isSendPickerMode = false,
-                    onBack = { viewModel.goHome() },
                     onSelectQuickFolder = { viewModel.loadQuickFolder(it) },
-                    onNavigateUp = { viewModel.navigateUpDirectory() },
-                    onRefresh = { viewModel.refreshCurrentFiles() },
-                    onSearchChange = { viewModel.updateSearchQuery(it) },
                     onOpenItem = { viewModel.openFileInBrowseMode(it) },
                     onToggleSelect = { viewModel.toggleSelectItem(it) },
                     onProceedSendSelected = { viewModel.proceedToSendSelectedFiles() },
-                    onSendSingleOrFolder = { viewModel.proceedToSendFiles(it) },
                     onDeleteSelected = { viewModel.deleteSelectedFiles() },
                     onClearSelection = { viewModel.clearSelection() },
-                    onRequestStoragePermission = { viewModel.requestAllFilesPermission() },
-                    onOpenSystemPicker = onOpenSystemPicker
+                    onRequestStoragePermission = { viewModel.requestAllFilesPermission() }
                 )
 
                 AppScreen.SETTINGS -> SettingsScreen(
                     state = state,
                     receivedPath = viewModel.getReceivedFolderPath(),
-                    onBack = { viewModel.goHome() },
-                    onSaveDeviceName = { viewModel.updateDeviceName(it) },
                     onToggleAutoAccept = { viewModel.setAutoAcceptInReceiveMode(it) },
                     onToggleAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
                     onRequestStoragePermission = { viewModel.requestAllFilesPermission() },

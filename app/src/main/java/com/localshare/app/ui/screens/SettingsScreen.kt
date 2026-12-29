@@ -13,24 +13,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +38,6 @@ import com.localshare.app.ui.components.StatusBadge
 fun SettingsScreen(
     state: MainUiState,
     receivedPath: String,
-    onBack: () -> Unit,
-    onSaveDeviceName: (String) -> Unit,
     onToggleAutoAccept: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onRequestStoragePermission: () -> Unit,
@@ -55,70 +45,39 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit
 ) {
-    var nameInput by remember(state.deviceName) { mutableStateOf(state.deviceName) }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             horizontal = if (state.isTv) 44.dp else 18.dp,
-            vertical = if (state.isTv) 24.dp else 14.dp
+            vertical = if (state.isTv) 24.dp else 16.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusableOutlinedButton(
-                    text = "Back",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    onClick = onBack
-                )
-                Spacer(Modifier.width(14.dp))
-                Text("Settings & Updates", style = MaterialTheme.typography.headlineMedium)
-            }
+            Text("Settings & Updates", style = MaterialTheme.typography.headlineMedium)
         }
 
-        // Device Identity & Network Info
+        // Network & Storage Info (read-only system model name)
         item {
-            SettingsCard(title = "Device & Network") {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = { Text("Device Name on Wi-Fi") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "IP Address: ${state.localIp ?: "Not connected to Wi-Fi"}",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = "Discovery UDP ${NetworkUtils.DISCOVERY_PORT} • Transfer TCP ${NetworkUtils.TRANSFER_PORT}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Saved to: $receivedPath",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    FocusableButton(
-                        text = "Save Name",
-                        icon = Icons.Default.Check,
-                        onClick = { onSaveDeviceName(nameInput) }
+            SettingsCard(title = "Network & Storage") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Device: ${state.deviceName}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "IP Address: ${state.localIp ?: "Not connected to Wi-Fi"}",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = "Discovery UDP ${NetworkUtils.DISCOVERY_PORT} • Transfer TCP ${NetworkUtils.TRANSFER_PORT}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Saved to: $receivedPath",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

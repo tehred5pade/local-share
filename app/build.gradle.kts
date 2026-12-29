@@ -15,8 +15,8 @@ android {
         applicationId = "com.localshare.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         buildConfigField("String", "GITHUB_OWNER", "\"tehred5pade\"")
         buildConfigField("String", "GITHUB_REPO", "\"local-share\"")

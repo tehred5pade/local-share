@@ -308,6 +308,7 @@ private fun VideoPlayerOverlay(
         )
 
         if (showControls) {
+            val videoBtnBg = Color.Black.copy(alpha = 0.55f)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -321,30 +322,21 @@ private fun VideoPlayerOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Text(
+                    text = currentFile.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
-                ) {
-                    FocusableOutlinedButton(
-                        text = "Back",
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        tint = Color.White,
-                        onClick = onClose
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = currentFile.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                )
+                Spacer(Modifier.width(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FocusableOutlinedButton(
                         text = "${speed}x",
                         icon = Icons.Default.Speed,
                         tint = Color.White,
+                        containerColor = videoBtnBg,
                         onClick = onCycleSpeed
                     )
                     val modeName = when (resizeMode) {
@@ -356,6 +348,7 @@ private fun VideoPlayerOverlay(
                         text = modeName,
                         icon = Icons.Default.AspectRatio,
                         tint = Color.White,
+                        containerColor = videoBtnBg,
                         onClick = onCycleResize
                     )
                 }
@@ -405,18 +398,18 @@ private fun VideoPlayerOverlay(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (hasMultiple) {
-                        FocusableOutlinedButton(text = "Prev", icon = Icons.Default.SkipPrevious, tint = Color.White, onClick = onPrev)
+                        FocusableOutlinedButton(text = "Prev", icon = Icons.Default.SkipPrevious, tint = Color.White, containerColor = videoBtnBg, onClick = onPrev)
                     }
-                    FocusableOutlinedButton(text = "-10s", icon = Icons.Default.Replay10, tint = Color.White, onClick = { onSeekDelta(-10_000L) })
+                    FocusableOutlinedButton(text = "-10s", icon = Icons.Default.Replay10, tint = Color.White, containerColor = videoBtnBg, onClick = { onSeekDelta(-10_000L) })
                     FocusableButton(
                         text = if (isPlaying) "Pause" else "Play",
                         icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         onClick = onTogglePlay,
                         modifier = Modifier.focusRequester(playPauseFocus)
                     )
-                    FocusableOutlinedButton(text = "+10s", icon = Icons.Default.Forward10, tint = Color.White, onClick = { onSeekDelta(10_000L) })
+                    FocusableOutlinedButton(text = "+10s", icon = Icons.Default.Forward10, tint = Color.White, containerColor = videoBtnBg, onClick = { onSeekDelta(10_000L) })
                     if (hasMultiple) {
-                        FocusableOutlinedButton(text = "Next", icon = Icons.Default.SkipNext, tint = Color.White, onClick = onNext)
+                        FocusableOutlinedButton(text = "Next", icon = Icons.Default.SkipNext, tint = Color.White, containerColor = videoBtnBg, onClick = onNext)
                     }
                 }
             }
@@ -463,12 +456,7 @@ private fun AudioPlayerOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            FocusableOutlinedButton(
-                text = "Back",
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                onClick = onClose
-            )
-            Text(text = "Audio Player", style = MaterialTheme.typography.titleLarge)
+            Text(text = "Audio Player", style = MaterialTheme.typography.headlineMedium)
             val repeatLabel = when (repeatMode) {
                 Player.REPEAT_MODE_ONE -> "Repeat 1"
                 Player.REPEAT_MODE_ALL -> "Repeat All"

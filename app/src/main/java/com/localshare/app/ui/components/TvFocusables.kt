@@ -26,9 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -134,8 +134,8 @@ fun Modifier.tvAndTouchClickable(
 }
 
 /**
- * Material You card with unmistakable Google TV D-pad focus highlight:
- * thick primary ring, elevation lift, subtle scale zoom, and tonal container boost.
+ * Borderless Material You tonal card with crisp focus highlight on Google TV D-pad focus.
+ * No gray outline ring when unfocused.
  */
 @Composable
 fun FocusableCard(
@@ -146,7 +146,6 @@ fun FocusableCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     focusedContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     selectedContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     focusedBorderColor: Color = MaterialTheme.colorScheme.primary,
     cornerRadius: Dp = 24.dp,
     enabled: Boolean = true,
@@ -157,34 +156,22 @@ fun FocusableCard(
     val scale by animateFloatAsState(if (isFocused) 1.03f else 1f, label = "cardScale")
     val elevation by animateDpAsState(if (isFocused) 10.dp else 0.dp, label = "cardElevation")
     val targetBg = when {
-        selected && isFocused -> selectedContainerColor
         selected -> selectedContainerColor
         isFocused -> focusedContainerColor
         else -> containerColor
     }
     val animatedBg by animateColorAsState(targetBg, label = "cardBg")
-    val animatedBorder by animateColorAsState(
-        when {
-            isFocused -> focusedBorderColor
-            selected -> MaterialTheme.colorScheme.primary
-            else -> borderColor
-        },
-        label = "cardBorder"
-    )
-    val borderWidth by animateDpAsState(
-        when {
-            isFocused -> 3.5.dp
-            selected -> 2.dp
-            else -> 1.dp
-        },
-        label = "cardBorderWidth"
-    )
+    val borderStroke = when {
+        isFocused -> BorderStroke(3.dp, focusedBorderColor)
+        selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else -> null
+    }
     val shape: Shape = RoundedCornerShape(cornerRadius)
 
     Surface(
         shape = shape,
         color = animatedBg,
-        border = BorderStroke(borderWidth, animatedBorder),
+        border = borderStroke,
         modifier = modifier
             .scale(scale)
             .shadow(
@@ -241,6 +228,10 @@ fun FocusableButton(
     }
 }
 
+/**
+ * Clean borderless Material You tonal button (no gray ring around the button).
+ * Shows a crisp primary ring only when focused via TV remote D-pad.
+ */
 @Composable
 fun FocusableOutlinedButton(
     text: String,
@@ -248,26 +239,24 @@ fun FocusableOutlinedButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.06f else 1f, label = "outBtnScale")
+    val scale by animateFloatAsState(if (isFocused) 1.06f else 1f, label = "tonalBtnScale")
 
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(
-            if (isFocused) 3.dp else 1.25.dp,
-            if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
+        border = if (isFocused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+        colors = ButtonDefaults.filledTonalButtonColors(
             contentColor = if (isFocused) MaterialTheme.colorScheme.onPrimaryContainer else tint,
-            containerColor = if (isFocused) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+            containerColor = if (isFocused) MaterialTheme.colorScheme.primaryContainer else containerColor
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
         modifier = modifier.scale(scale)
     ) {
         if (icon != null) {
@@ -293,12 +282,7 @@ fun FocusableChip(
     val bg = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
         isFocused -> MaterialTheme.colorScheme.surfaceContainerHighest
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val border = when {
-        isFocused -> MaterialTheme.colorScheme.primary
-        selected -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.outlineVariant
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val fg = when {
         selected -> MaterialTheme.colorScheme.onSecondaryContainer
@@ -313,7 +297,13 @@ fun FocusableChip(
             .scale(scale)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .border(if (isFocused) 3.dp else 1.dp, border, RoundedCornerShape(999.dp))
+            .then(
+                if (isFocused) {
+                    Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(999.dp))
+                } else {
+                    Modifier
+                }
+            )
             .tvAndTouchClickable(
                 interactionSource = interactionSource,
                 onClick = onClick

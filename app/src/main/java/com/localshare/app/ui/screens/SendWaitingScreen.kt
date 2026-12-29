@@ -96,24 +96,16 @@ fun SendWaitingScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header
+        // Header (Android/TV Back handles going back)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusableOutlinedButton(
-                    text = "Back",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    onClick = onBackToPicker
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Send to Device",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-            }
+            Text(
+                text = "Send to Device",
+                style = MaterialTheme.typography.headlineMedium
+            )
             state.stagedOffer?.let { offer ->
                 StatusBadge(
                     label = "${offer.fileCount} file(s) • ${NetworkUtils.formatBytes(offer.totalBytes)}",
